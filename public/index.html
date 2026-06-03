@@ -1,0 +1,319 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Companion — real-time voice check-in</title>
+
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500&family=Karla:wght@400;500;600&display=swap" rel="stylesheet" />
+
+<style>
+  :root {
+    --bg-1: #f4ece1; --bg-2: #e9e7dd; --ink: #38332c; --ink-soft: #6f685c;
+    --sage: #8aa899; --sage-deep: #5c7c6c; --clay: #c98a6e; --clay-deep: #a9694e;
+    --card: rgba(255, 252, 246, 0.72); --line: rgba(56, 51, 44, 0.10); --alarm: #b15c4a;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; font-family: "Karla", system-ui, sans-serif; color: var(--ink);
+    background:
+      radial-gradient(120% 90% at 15% 10%, #fbf6ee 0%, transparent 55%),
+      radial-gradient(120% 90% at 85% 90%, #ece6da 0%, transparent 55%),
+      linear-gradient(160deg, var(--bg-1), var(--bg-2));
+    display: flex; align-items: center; justify-content: center; padding: 28px 18px;
+  }
+  main {
+    width: 100%; max-width: 560px; background: var(--card); backdrop-filter: blur(8px);
+    border: 1px solid var(--line); border-radius: 28px; padding: 34px 30px 30px;
+    box-shadow: 0 24px 60px -28px rgba(56, 51, 44, 0.35);
+  }
+  .disclosure {
+    font-size: 13.5px; line-height: 1.5; color: var(--ink-soft);
+    background: rgba(138, 168, 153, 0.14); border: 1px solid rgba(92, 124, 108, 0.22);
+    border-radius: 14px; padding: 11px 14px; margin-bottom: 12px;
+  }
+  .help-link { display: block; text-align: center; font-size: 13.5px; color: var(--clay-deep);
+    text-decoration: underline; cursor: pointer; margin-bottom: 24px; }
+
+  h1 { font-family: "Fraunces", Georgia, serif; font-weight: 400; font-size: 30px; letter-spacing: -0.01em; margin: 0 0 4px; }
+  .subtitle { color: var(--ink-soft); margin: 0 0 26px; font-size: 15px; }
+
+  .orb-wrap { display: flex; justify-content: center; margin: 6px 0 22px; }
+  .orb {
+    width: 132px; height: 132px; border-radius: 50%;
+    background: radial-gradient(circle at 35% 30%, #a9c4b6, var(--sage-deep));
+    animation: breathe 5.5s ease-in-out infinite; transition: background 0.4s ease;
+  }
+  .orb.connecting { animation: shimmer 1.1s ease-in-out infinite; }
+  .orb.listening  { background: radial-gradient(circle at 35% 30%, #e8b8a4, var(--clay)); animation: pulse 1.8s ease-in-out infinite; }
+  .orb.speaking   { background: radial-gradient(circle at 35% 30%, #b9d2c5, var(--sage-deep)); animation: wave 0.9s ease-in-out infinite; }
+  .orb.error      { background: radial-gradient(circle at 35% 30%, #e0a596, var(--clay-deep)); animation: none; }
+  @keyframes breathe { 0%,100% { transform: scale(0.94); } 50% { transform: scale(1.0); } }
+  @keyframes pulse   { 0%,100% { box-shadow: 0 0 0 0 rgba(201,138,110,0.45); } 50% { box-shadow: 0 0 0 18px rgba(201,138,110,0); } }
+  @keyframes shimmer { 0%,100% { opacity: 0.75; } 50% { opacity: 1; } }
+  @keyframes wave    { 0%,100% { transform: scale(0.97); } 50% { transform: scale(1.04); } }
+
+  #status { text-align: center; color: var(--ink-soft); font-size: 14px; letter-spacing: 0.04em; text-transform: uppercase; margin-bottom: 22px; min-height: 18px; }
+
+  button#begin {
+    display: block; width: 100%; font-family: "Karla", sans-serif; font-size: 17px; font-weight: 600;
+    color: #fff; background: var(--sage-deep); border: none; border-radius: 16px; padding: 15px;
+    cursor: pointer; transition: transform 0.12s ease, background 0.2s ease;
+  }
+  button#begin:hover { background: #4f6f60; }
+  button#begin:active { transform: scale(0.98); }
+  button#begin:disabled { opacity: 0.55; cursor: default; }
+
+  #transcript { margin-top: 24px; display: flex; flex-direction: column; gap: 12px; }
+  .msg { padding: 11px 15px; border-radius: 14px; font-size: 15px; line-height: 1.5; max-width: 90%; }
+  .msg.bot  { align-self: flex-start; background: #fff; border: 1px solid var(--line); border-bottom-left-radius: 4px; }
+  .msg.user { align-self: flex-end; background: var(--sage-deep); color: #fff; border-bottom-right-radius: 4px; }
+
+  /* Calm help panel — hidden until needed. */
+  #help { display: none; margin-top: 22px; padding: 18px 18px 16px;
+    background: rgba(201, 138, 110, 0.10); border: 1px solid rgba(169, 105, 78, 0.30); border-radius: 16px; }
+  #help.show { display: block; }
+  #help h2 { font-family: "Fraunces", Georgia, serif; font-weight: 400; font-size: 19px; margin: 0 0 8px; color: var(--clay-deep); }
+  #help p { margin: 0 0 8px; font-size: 14.5px; line-height: 1.55; color: var(--ink); }
+  #help .line { font-weight: 600; }
+
+  /* Latency radar */
+  #radar { margin-top: 22px; padding: 14px 16px; border: 1px solid var(--line); border-radius: 16px; background: rgba(255,255,255,0.5); }
+  #radar .top { display: flex; align-items: baseline; justify-content: space-between; }
+  #radar .label { font-size: 12px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--ink-soft); }
+  #radar .value { font-family: "Fraunces", Georgia, serif; font-size: 30px; }
+  #radar .value small { font-size: 14px; color: var(--ink-soft); }
+  #radar .stats { font-size: 13px; color: var(--ink-soft); margin-top: 2px; }
+  #radar .bars { display: flex; align-items: flex-end; gap: 4px; height: 38px; margin-top: 12px; }
+  #radar .bar { flex: 1; border-radius: 3px 3px 0 0; min-height: 3px; transition: height 0.3s ease; }
+  #radar .bar.good { background: var(--sage-deep); } .lat-good { color: var(--sage-deep); }
+  #radar .bar.ok   { background: var(--clay); }      .lat-ok   { color: var(--clay); }
+  #radar .bar.slow { background: var(--clay-deep); } .lat-slow { color: var(--clay-deep); }
+
+  audio { display: none; }
+</style>
+</head>
+
+<body>
+<main>
+  <div class="disclosure">
+    You're talking with an <strong>AI companion</strong>. It can listen and reflect,
+    but it is <strong>not a therapist, doctor, or crisis service</strong>, and it can't
+    replace real human support.
+  </div>
+
+  <span id="helpLink" class="help-link">Need to talk to someone right now?</span>
+
+  <h1>A space to be heard</h1>
+  <p class="subtitle">Press begin, then just talk. You can interrupt any time.</p>
+
+  <div class="orb-wrap"><div id="orb" class="orb"></div></div>
+  <div id="status">Press begin</div>
+
+  <button id="begin">Begin</button>
+
+  <div id="transcript"></div>
+
+  <!-- Calm help panel: shown by the link above, or automatically by the safety net. -->
+  <div id="help">
+    <h2>You don't have to carry this alone</h2>
+    <p>Talking to a real person can really help right now.</p>
+    <p class="line">India — Tele-MANAS: call 14416 (free, 24/7).</p>
+    <p>Reaching out to someone you trust is also a good step. If you might be in immediate danger, please contact your local emergency services.</p>
+  </div>
+
+  <!-- Latency radar: time from you finishing to the agent's first words -->
+  <div id="radar">
+    <div class="top">
+      <span class="label">Response latency</span>
+      <span class="value" id="latValue">—</span>
+    </div>
+    <div class="stats" id="latStats">Waiting for the first reply…</div>
+    <div class="bars" id="latBars"></div>
+  </div>
+</main>
+
+<script>
+const orb        = document.getElementById("orb");
+const statusEl   = document.getElementById("status");
+const beginBtn   = document.getElementById("begin");
+const transcript = document.getElementById("transcript");
+const helpEl     = document.getElementById("help");
+const helpLink   = document.getElementById("helpLink");
+const latValue   = document.getElementById("latValue");
+const latStats   = document.getElementById("latStats");
+const latBars    = document.getElementById("latBars");
+
+let pc, dc, botLine = null, userLine = null;
+let userStoppedAt = 0, awaitingResponse = false;
+const latencies = [];   // measured response times in ms, newest last
+
+const STATUS_TEXT = {
+  idle: "Press begin", connecting: "Connecting…",
+  listening: "Listening…", speaking: "Speaking…", error: "Something went wrong — try again",
+};
+function setState(s) { orb.className = "orb " + (s === "idle" ? "" : s); statusEl.textContent = STATUS_TEXT[s] || ""; }
+
+// Reveal the help panel and keep it visible. Used by the link AND the safety net.
+function showHelp() { helpEl.classList.add("show"); helpEl.scrollIntoView({ behavior: "smooth", block: "center" }); }
+helpLink.addEventListener("click", showHelp);
+
+// Deterministic safety net — abstract distress signals only, never methods.
+// Simple placeholder; a real product needs detection designed with professionals.
+const DISTRESS_PHRASES = [
+  "hopeless", "no point", "no reason to", "can't go on", "cant go on",
+  "give up", "worthless", "hate myself", "can't take it", "cant take it",
+  "want to disappear", "better off without me", "don't want to be here",
+  "dont want to be here", "want to die",
+];
+function checkSafety(text) {
+  const t = (text || "").toLowerCase();
+  if (DISTRESS_PHRASES.some((phrase) => t.includes(phrase))) showHelp();
+}
+
+// Latency radar: record a measurement and redraw the panel.
+function recordLatency(ms) {
+  ms = Math.round(ms);
+  latencies.push(ms);
+  const band = (v) => (v <= 500 ? "good" : v <= 900 ? "ok" : "slow");
+
+  latValue.className = "value lat-" + band(ms);
+  latValue.innerHTML = ms + " <small>ms</small>";
+
+  const best = Math.min(...latencies);
+  const avg = Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length);
+  latStats.textContent = `avg ${avg} ms · best ${best} ms · ${latencies.length} replies`;
+
+  const recent = latencies.slice(-12);
+  const max = Math.max(1000, ...recent);
+  latBars.innerHTML = "";
+  recent.forEach((v) => {
+    const bar = document.createElement("div");
+    bar.className = "bar " + band(v);
+    bar.style.height = Math.max(3, (v / max) * 38) + "px";
+    bar.title = v + " ms";
+    latBars.appendChild(bar);
+  });
+}
+
+beginBtn.addEventListener("click", start);
+
+async function start() {
+  beginBtn.disabled = true;
+  setState("connecting");
+
+  try {
+    // 1) A peer connection is the WebRTC pipe between browser and OpenAI.
+    pc = new RTCPeerConnection();
+
+    // 2) Play the agent's incoming audio through a hidden <audio> element.
+    const audioEl = document.createElement("audio");
+    audioEl.autoplay = true;
+    document.body.appendChild(audioEl);
+    pc.ontrack = (event) => { audioEl.srcObject = event.streams[0]; };
+
+    // 3) Add the microphone so the model can hear us.
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error("Microphone unavailable. Open this page on http://localhost:3000 (mic needs localhost or https).");
+    }
+    const mic = await navigator.mediaDevices.getUserMedia({ audio: true });
+    mic.getTracks().forEach((track) => pc.addTrack(track, mic));
+
+    // 4) A data channel carries text events (transcripts, VAD, etc.).
+    dc = pc.createDataChannel("oai-events");
+    dc.addEventListener("open", () => {
+      setState("listening");
+      dc.send(JSON.stringify({ type: "response.create" }));   // agent greets first
+    });
+    dc.addEventListener("message", handleEvent);
+
+    // 5) Create our offer, then hand it to OUR server (which talks to OpenAI).
+    const offer = await pc.createOffer();
+    await pc.setLocalDescription(offer);
+
+    const response = await fetch("/session", {
+      method: "POST",
+      headers: { "Content-Type": "application/sdp" },
+      body: offer.sdp,
+    });
+    if (!response.ok) {
+      const detail = await response.text();
+      throw new Error("Session request failed (" + response.status + "): " + detail);
+    }
+
+    // 6) Apply OpenAI's answer to complete the connection. Audio now flows.
+    const answerSdp = await response.text();
+    await pc.setRemoteDescription({ type: "answer", sdp: answerSdp });
+
+    pc.addEventListener("connectionstatechange", () => {
+      if (["failed", "disconnected"].includes(pc.connectionState)) {
+        setState("error"); beginBtn.disabled = false;
+      }
+    });
+  } catch (err) {
+    console.error(err);
+    setState("error");
+    const why = err?.name === "NotAllowedError"
+      ? "Microphone permission was blocked. Allow it in your browser, then try again."
+      : (err?.message || String(err));
+    statusEl.textContent = why;
+    statusEl.style.textTransform = "none";
+    beginBtn.disabled = false;
+  }
+}
+
+// React to events from the model over the data channel.
+function handleEvent(e) {
+  const evt = JSON.parse(e.data);
+  switch (evt.type) {
+    // You stopped talking — start the latency clock.
+    case "input_audio_buffer.speech_stopped":
+      userStoppedAt = performance.now();
+      awaitingResponse = true;
+      break;
+
+    // YOUR words, arriving piece by piece — show them as a caption.
+    case "conversation.item.input_audio_transcription.delta":
+      if (!userLine) {
+        userLine = document.createElement("div");
+        userLine.className = "msg user";
+        transcript.appendChild(userLine);
+      }
+      userLine.textContent += evt.delta;
+      userLine.scrollIntoView({ behavior: "smooth", block: "end" });
+      break;
+
+    // YOUR full sentence is finalized — run the safety net on it.
+    case "conversation.item.input_audio_transcription.completed":
+      if (userLine) userLine.textContent = evt.transcript;
+      checkSafety(evt.transcript);
+      userLine = null;
+      break;
+
+    // The AGENT's spoken words, as text.
+    case "response.output_audio_transcript.delta":
+      if (awaitingResponse) { recordLatency(performance.now() - userStoppedAt); awaitingResponse = false; }
+      setState("speaking");
+      if (!botLine) {
+        botLine = document.createElement("div");
+        botLine.className = "msg bot";
+        transcript.appendChild(botLine);
+      }
+      botLine.textContent += evt.delta;
+      botLine.scrollIntoView({ behavior: "smooth", block: "end" });
+      break;
+
+    // The agent finished its turn.
+    case "response.done":
+      botLine = null;
+      setState("listening");
+      break;
+  }
+}
+
+setState("idle");
+</script>
+</body>
+</html>
